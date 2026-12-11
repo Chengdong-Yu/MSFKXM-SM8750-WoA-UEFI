@@ -17,9 +17,9 @@
   #
   # KEP
   #
-  HAS_ACTLR_EL1_UNIMPLEMENTED_ERRATA         = 0
-  HAS_AMCNTENSET0_EL0_UNIMPLEMENTED_ERRATA   = 0
-  HAS_GIC_V3_WITHOUT_IRM_FLAG_SUPPORT_ERRATA = 0
+  HAS_ACTLR_EL1_UNIMPLEMENTED_ERRATA         = 1
+  HAS_AMCNTENSET0_EL0_UNIMPLEMENTED_ERRATA   = 1
+  HAS_GIC_V3_WITHOUT_IRM_FLAG_SUPPORT_ERRATA = 1
   HAS_PSCI_MEMPROTECT_FAILING_ERRATA         = 0
 
 !include QcomPkg/QcomPkg.dsc.inc
@@ -71,6 +71,11 @@
   # SEC Libraries
   #
   PlatformSecLib|PakalaPkg/Library/PlatformSecLib/PlatformSecLib.inf
+
+  #
+  # BDS Libraries
+  #
+  ErrataPatchesLib|PakalaPkg/Library/ErrataPatchesLib/ErrataPatchesLib.inf
 
 [Components]
   #

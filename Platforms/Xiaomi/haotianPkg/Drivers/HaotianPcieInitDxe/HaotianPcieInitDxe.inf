@@ -1,0 +1,48 @@
+## @file
+#  SM8750 PCIe0 Root Complex & Peach v2 (17cb:110e) Bring-Up DXE Driver.
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = HaotianPcieInitDxe
+  FILE_GUID                      = 6C3A91D4-4E8B-49A2-91F0-2D8C7B4E6A11
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 1.1
+  ENTRY_POINT                    = HaotianPcieInitEntry
+
+[Sources]
+  HaotianPcieInitDxe.c
+  HaotianPcie0PhySeq.h
+  HaotianPcieSsdt.h
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  ArmPkg/ArmPkg.dec
+
+[LibraryClasses]
+  ArmLib
+  BaseLib
+  BaseMemoryLib
+  CacheMaintenanceLib
+  DebugLib
+  IoLib
+  PrintLib
+  TimerLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+  UefiRuntimeServicesTableLib
+
+[Protocols]
+  gEfiAcpiTableProtocolGuid
+  gEfiCpuArchProtocolGuid
+  gEfiSimpleFileSystemProtocolGuid
+
+[Guids]
+  gEfiGlobalVariableGuid
+  gEfiEventReadyToBootGuid
+
+[Depex]
+  gEfiVariableWriteArchProtocolGuid AND gEfiAcpiTableProtocolGuid AND gEfiCpuArchProtocolGuid

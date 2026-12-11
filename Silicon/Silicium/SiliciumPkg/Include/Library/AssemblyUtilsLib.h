@@ -18,6 +18,10 @@
 //
 // ARM64 Instruction Helpers
 //
-#define ARM64_BRANCH_LOCATION_INSTRUCTION(CurrentOffset, TargetOffset) (0x94000000U | ((UINT32)(((TargetOffset) - (CurrentOffset)) / ARM64_INSTRUCTION_LENGTH) & 0x7FFFFFFU))
+#define ARM64_BRANCH_LOCATION_INSTRUCTION(CurrentOffset, TargetOffset) \
+  (0x94000000U | ((UINT32)(((INT64)(TargetOffset) - (INT64)(CurrentOffset)) >> 2) & 0x03FFFFFFU))
+
+#define ARM64_UNCONDITIONAL_JUMP_INSTRUCTION(CurrentOffset, TargetOffset) \
+  (0x14000000U | ((UINT32)(((INT64)(TargetOffset) - (INT64)(CurrentOffset)) >> 2) & 0x03FFFFFFU))
 
 #endif /* _ASSEMBLY_UTILS_H_ */

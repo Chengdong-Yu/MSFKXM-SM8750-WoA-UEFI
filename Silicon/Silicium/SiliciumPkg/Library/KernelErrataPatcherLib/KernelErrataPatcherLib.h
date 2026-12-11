@@ -22,10 +22,26 @@
 EFI_STATUS
 LocateMemoryAttributeProtocol (VOID);
 
+EFI_STATUS
+GetPeTextSectionRange (
+  IN  EFI_PHYSICAL_ADDRESS  Base,
+  IN  UINTN                 ImageSize,
+  OUT EFI_PHYSICAL_ADDRESS  *TextBase,
+  OUT EFI_PHYSICAL_ADDRESS  *TextUsedEnd,
+  OUT EFI_PHYSICAL_ADDRESS  *TextMappedEnd
+  );
+
 BOOLEAN
 IsWinloadMemory (
   IN EFI_PHYSICAL_ADDRESS Base,
   IN EFI_PHYSICAL_ADDRESS End
+  );
+
+EFI_STATUS
+SetMemoryRangeProtection (
+  IN EFI_PHYSICAL_ADDRESS  Base,
+  IN UINTN                 Length,
+  IN BOOLEAN               Enable
   );
 
 EFI_STATUS

@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+#include <IndustryStandard/Acpi63.h>
+
+#define HAOTIAN_ACPI_HEADER(Signature, TableType, Revision)             \
+  { Signature, sizeof (TableType), Revision, 0,                         \
+    { 'X', 'I', 'A', 'O', 'M', 'I' },                                  \
+    SIGNATURE_64 ('H', 'A', 'O', 'T', 'I', 'A', 'N', ' '), 1,          \
+    SIGNATURE_32 ('S', 'I', 'L', 'I'), 1 }
+
+// GICv3 PPIs are level-sensitive, active-high, always-on.
+#define HAOTIAN_TIMER_FLAGS  EFI_ACPI_6_3_GTDT_TIMER_FLAG_ALWAYS_ON_CAPABILITY
+
+#pragma pack(1)
+typedef struct {
+  EFI_ACPI_6_3_GENERIC_TIMER_DESCRIPTION_TABLE  Header;
+  EFI_ACPI_6_3_GTDT_GT_BLOCK_STRUCTURE          GtBlock;
+  EFI_ACPI_6_3_GTDT_GT_BLOCK_TIMER_STRUCTURE    GtFrame0;
+} HAOTIAN_GTDT;
+#pragma pack()
+
+STATIC HAOTIAN_GTDT mGtdt = {
+  .Header = {
+    .Header = HAOTIAN_ACPI_HEADER (
+                EFI_ACPI_6_3_GENERIC_TIMER_DESCRIPTION_TABLE_SIGNATURE,
+                HAOTIAN_GTDT,
+                EFI_ACPI_6_3_GENERIC_TIMER_DESCRIPTION_TABLE_REVISION),
+    .CntControlBasePhysicalAddress = MAX_UINT64,
+    .SecurePL1TimerGSIV            = 29,
+    .SecurePL1TimerFlags           = HAOTIAN_TIMER_FLAGS,
+    .NonSecurePL1TimerGSIV         = 30,
+    .NonSecurePL1TimerFlags        = HAOTIAN_TIMER_FLAGS,
+    .VirtualTimerGSIV              = 27,
+    .VirtualTimerFlags             = HAOTIAN_TIMER_FLAGS,
+    .NonSecurePL2TimerGSIV         = 26,
+    .NonSecurePL2TimerFlags        = HAOTIAN_TIMER_FLAGS,
+    .CntReadBasePhysicalAddress    = MAX_UINT64,
+    .PlatformTimerCount            = 1,
+    .PlatformTimerOffset           = OFFSET_OF (HAOTIAN_GTDT, GtBlock)
+  },
+  // Memory-mapped architectural timer block at 0x16800000 (frame 0 @ 0x16801000).
+  .GtBlock = {
+    .Type               = EFI_ACPI_6_3_GTDT_GT_BLOCK,
+    .Length             = sizeof (EFI_ACPI_6_3_GTDT_GT_BLOCK_STRUCTURE) +
+                          sizeof (EFI_ACPI_6_3_GTDT_GT_BLOCK_TIMER_STRUCTURE),
+    .CntCtlBase         = 0x16800000,
+    .GTBlockTimerCount  = 1,
+    .GTBlockTimerOffset = sizeof (EFI_ACPI_6_3_GTDT_GT_BLOCK_STRUCTURE)
+  },
+  .GtFrame0 = {
+    .GTFrameNumber        = 0,
+    .CntBaseX             = 0x16801000,
+    .CntEL0BaseX          = 0x16802000,
+    .GTxPhysicalTimerGSIV = 40,
+    .GTxVirtualTimerGSIV  = 38,
+    .GTxCommonFlags       = EFI_ACPI_6_3_GTDT_GT_BLOCK_COMMON_FLAG_ALWAYS_ON_CAPABILITY
+  }
+};
+
+VOID *
+EFIAPI
+ReferenceAcpiTable (
+  VOID
+  )
+{
+  return &mGtdt;
+}

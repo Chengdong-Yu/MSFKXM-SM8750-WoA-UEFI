@@ -33,6 +33,7 @@
   BaseLib
 
 [Protocols]
+  gEfiLoadedImageProtocolGuid
   gEfiMemoryAttributeProtocolGuid
 
 [Guids]

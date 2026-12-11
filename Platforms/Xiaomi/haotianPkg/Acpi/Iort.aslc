@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+#include <IndustryStandard/Acpi63.h>
+#include <IndustryStandard/IoRemappingTable.h>
+
+#define HAOTIAN_ACPI_HEADER(Signature, TableType, Revision)             \
+  { Signature, sizeof (TableType), Revision, 0,                         \
+    { 'X', 'I', 'A', 'O', 'M', 'I' },                                  \
+    SIGNATURE_64 ('H', 'A', 'O', 'T', 'I', 'A', 'N', ' '), 1,          \
+    SIGNATURE_32 ('S', 'I', 'L', 'I'), 1 }
+
+#pragma pack(1)
+typedef struct {
+  EFI_ACPI_6_0_IO_REMAPPING_ITS_NODE Node;
+  UINT32                             ItsId;
+} HAOTIAN_IORT_ITS_GROUP;
+
+// IORT Root Complex Node Revision 1 (36 bytes before ID mappings per ARM DEN0049)
+typedef struct {
+  EFI_ACPI_6_0_IO_REMAPPING_NODE     Node;
+  UINT32                             CacheCoherent;
+  UINT8                              AllocationHints;
+  UINT16                             Reserved;
+  UINT8                              MemoryAccessFlags;
+  UINT32                             AtsAttribute;
+  UINT32                             PciSegmentNumber;
+  UINT8                              MemoryAddressSize;
+  UINT8                              Reserved1[3];
+  EFI_ACPI_6_0_IO_REMAPPING_ID_TABLE IdMapping[2];
+} HAOTIAN_IORT_RC_NODE;
+
+typedef struct {
+  EFI_ACPI_6_0_IO_REMAPPING_TABLE Table;
+  HAOTIAN_IORT_ITS_GROUP          ItsGroup;
+  HAOTIAN_IORT_RC_NODE            Pci0Rc;
+} HAOTIAN_IORT;
+#pragma pack()
+
+STATIC_ASSERT (sizeof (EFI_ACPI_6_0_IO_REMAPPING_TABLE) == 48, "IORT header size");
+STATIC_ASSERT (sizeof (HAOTIAN_IORT_ITS_GROUP) == 24, "IORT ITS group size");
+STATIC_ASSERT (OFFSET_OF (HAOTIAN_IORT_RC_NODE, IdMapping) == 36, "IORT RC node header size");
+STATIC_ASSERT (OFFSET_OF (HAOTIAN_IORT, ItsGroup) == 48, "IORT ITS offset");
+
+STATIC HAOTIAN_IORT mIort = {
+  .Table = {
+    .Header = HAOTIAN_ACPI_HEADER (
+                EFI_ACPI_6_3_IO_REMAPPING_TABLE_SIGNATURE,
+                HAOTIAN_IORT,
+                EFI_ACPI_IO_REMAPPING_TABLE_REVISION_00),
+    .NumNodes   = 2,
+    .NodeOffset = OFFSET_OF (HAOTIAN_IORT, ItsGroup),
+    .Reserved   = 0
+  },
+  .ItsGroup = {
+    .Node = {
+      .Node = {
+        .Type          = EFI_ACPI_IORT_TYPE_ITS_GROUP,
+        .Length        = sizeof (HAOTIAN_IORT_ITS_GROUP),
+        .Revision      = 0,
+        .Identifier    = 0,
+        .NumIdMappings = 0,
+        .IdReference   = 0
+      },
+      .NumItsIdentifiers = 1
+    },
+    .ItsId = 0
+  },
+  .Pci0Rc = {
+    .Node = {
+      .Type          = EFI_ACPI_IORT_TYPE_ROOT_COMPLEX,
+      .Length        = sizeof (HAOTIAN_IORT_RC_NODE),
+      .Revision      = 1,
+      .Identifier    = 0,
+      .NumIdMappings = 2,
+      .IdReference   = OFFSET_OF (HAOTIAN_IORT_RC_NODE, IdMapping)
+    },
+    .CacheCoherent     = EFI_ACPI_IORT_MEM_ACCESS_PROP_CCA,
+    .AllocationHints   = 0,
+    .Reserved          = 0,
+    .MemoryAccessFlags = EFI_ACPI_IORT_MEM_ACCESS_FLAGS_CPM,
+    .AtsAttribute      = EFI_ACPI_IORT_ROOT_COMPLEX_ATS_UNSUPPORTED,
+    .PciSegmentNumber  = 0,
+    .MemoryAddressSize = 48,
+    .Reserved1         = { 0, 0, 0 },
+    .IdMapping = {
+      {
+        // PCIe0 Root Port (Bus 0 Dev 0 Fn 0) -> ITS DeviceID 0x1400 (NumIds = count - 1 = 0)
+        .InputBase       = 0x0000,
+        .NumIds          = 0,
+        .OutputBase      = 0x1400,
+        .OutputReference = OFFSET_OF (HAOTIAN_IORT, ItsGroup),
+        .Flags           = 0
+      },
+      {
+        // PCIe0 Endpoint Peach v2 (Bus 1 Dev 0 Fn 0) -> ITS DeviceID 0x1401
+        .InputBase       = 0x0100,
+        .NumIds          = 0,
+        .OutputBase      = 0x1401,
+        .OutputReference = OFFSET_OF (HAOTIAN_IORT, ItsGroup),
+        .Flags           = 0
+      }
+    }
+  }
+};
+
+VOID *
+EFIAPI
+ReferenceAcpiTable (
+  VOID
+  )
+{
+  return &mIort;
+}

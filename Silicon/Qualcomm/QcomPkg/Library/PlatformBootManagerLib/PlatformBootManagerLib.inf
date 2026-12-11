@@ -16,14 +16,27 @@
   QcomPkg/QcomPkg.dec
 
 [LibraryClasses]
+  BaseMemoryLib
+  BaseLib
+  CacheMaintenanceLib
   DebugLib
+  DevicePathLib
+  MemoryAllocationLib
+  UefiBootManagerLib
   UefiBootServicesTableLib
+  UefiLib
   RfsProtectionLib
 
 [Guids]
   gUsbControllerInitGuid
   gSdCardInitGuid
   gEfiEventExitBootServicesGuid
+  gEfiPartTypeSystemPartGuid
 
 [Protocols]
   gQcomScmProtocolGuid
+  gEfiBlockIoProtocolGuid
+  gEfiDevicePathProtocolGuid
+  gEfiDiskIoProtocolGuid
+  gEfiPartitionInfoProtocolGuid
+  gEfiSimpleFileSystemProtocolGuid

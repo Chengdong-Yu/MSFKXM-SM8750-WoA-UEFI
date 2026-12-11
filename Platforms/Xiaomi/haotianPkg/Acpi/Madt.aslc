@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+#include <IndustryStandard/Acpi63.h>
+
+#define HAOTIAN_ACPI_HEADER(Signature, TableType, Revision)             \
+  { Signature, sizeof (TableType), Revision, 0,                         \
+    { 'X', 'I', 'A', 'O', 'M', 'I' },                                  \
+    SIGNATURE_64 ('H', 'A', 'O', 'T', 'I', 'A', 'N', ' '), 1,          \
+    SIGNATURE_32 ('S', 'I', 'L', 'I'), 1 }
+
+// Matches Qualcomm official WoA MADT (8 GICC + 1 GICD, no GIC ITS subtable
+// so Windows HAL Phase-0 does not trap on QHEE/Gunyah-protected ITS regs).
+#pragma pack(1)
+typedef struct {
+  EFI_ACPI_6_3_MULTIPLE_APIC_DESCRIPTION_TABLE_HEADER Header;
+  EFI_ACPI_6_3_GIC_STRUCTURE                          Cpu[8];
+  EFI_ACPI_6_3_GIC_DISTRIBUTOR_STRUCTURE              Distributor;
+} HAOTIAN_MADT;
+#pragma pack()
+
+#define CPU_INTERFACE(Uid, Mpidr, EffClass)                        \
+  { .Type = EFI_ACPI_6_3_GIC,                                      \
+    .Length = sizeof (EFI_ACPI_6_3_GIC_STRUCTURE),                  \
+    .CPUInterfaceNumber = Uid, .AcpiProcessorUid = Uid,             \
+    .Flags = EFI_ACPI_6_3_GIC_ENABLED,                              \
+    .PerformanceInterruptGsiv = 23, .VGICMaintenanceInterrupt = 25, \
+    .GICRBaseAddress = 0x16080000 + 0x40000 * (Uid),                \
+    .MPIDR = Mpidr, .ProcessorPowerEfficiencyClass = EffClass }
+
+STATIC HAOTIAN_MADT mMadt = {
+  .Header = {
+    .Header = HAOTIAN_ACPI_HEADER (
+                EFI_ACPI_6_3_MULTIPLE_APIC_DESCRIPTION_TABLE_SIGNATURE,
+                HAOTIAN_MADT,
+                EFI_ACPI_6_3_MULTIPLE_APIC_DESCRIPTION_TABLE_REVISION)
+  },
+  .Cpu = {
+    CPU_INTERFACE (0, 0x00000, 0),
+    CPU_INTERFACE (1, 0x00100, 0),
+    CPU_INTERFACE (2, 0x00200, 0),
+    CPU_INTERFACE (3, 0x00300, 0),
+    CPU_INTERFACE (4, 0x00400, 0),
+    CPU_INTERFACE (5, 0x00500, 0),
+    CPU_INTERFACE (6, 0x10000, 1),
+    CPU_INTERFACE (7, 0x10100, 1)
+  },
+  .Distributor = {
+    .Type = EFI_ACPI_6_3_GICD,
+    .Length = sizeof (EFI_ACPI_6_3_GIC_DISTRIBUTOR_STRUCTURE),
+    .PhysicalBaseAddress = 0x16000000,
+    .GicVersion = EFI_ACPI_6_3_GIC_V3
+  }
+};
+
+VOID *
+EFIAPI
+ReferenceAcpiTable (
+  VOID
+  )
+{
+  return &mMadt;
+}

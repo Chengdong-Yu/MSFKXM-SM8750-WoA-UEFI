@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+#include <IndustryStandard/Acpi63.h>
+#include <IndustryStandard/MemoryMappedConfigurationSpaceAccessTable.h>
+
+#define HAOTIAN_ACPI_HEADER(Signature, TableType, Revision)             \
+  { Signature, sizeof (TableType), Revision, 0,                         \
+    { 'X', 'I', 'A', 'O', 'M', 'I' },                                  \
+    SIGNATURE_64 ('H', 'A', 'O', 'T', 'I', 'A', 'N', ' '), 1,          \
+    SIGNATURE_32 ('S', 'I', 'L', 'I'), 1 }
+
+#pragma pack(1)
+typedef struct {
+  EFI_ACPI_MEMORY_MAPPED_CONFIGURATION_BASE_ADDRESS_TABLE_HEADER                        Header;
+  EFI_ACPI_MEMORY_MAPPED_ENHANCED_CONFIGURATION_SPACE_BASE_ADDRESS_ALLOCATION_STRUCTURE Entry[1];
+} HAOTIAN_MCFG;
+#pragma pack()
+
+STATIC HAOTIAN_MCFG mMcfg = {
+  .Header = {
+    .Header = HAOTIAN_ACPI_HEADER (
+                EFI_ACPI_6_3_PCI_EXPRESS_MEMORY_MAPPED_CONFIGURATION_SPACE_BASE_ADDRESS_DESCRIPTION_TABLE_SIGNATURE,
+                HAOTIAN_MCFG,
+                EFI_ACPI_MEMORY_MAPPED_CONFIGURATION_SPACE_ACCESS_TABLE_REVISION),
+    .Reserved = 0
+  },
+  .Entry = {
+    {
+      // SM8750 PCIe0 ECAM (Bus 0 RC DBI at 0x40000000, Bus 1 CFG0 at 0x40100000)
+      .BaseAddress           = 0x0000000040000000ULL,
+      .PciSegmentGroupNumber = 0,
+      .StartBusNumber        = 0,
+      .EndBusNumber          = 1,
+      .Reserved              = 0
+    }
+  }
+};
+
+VOID *
+EFIAPI
+ReferenceAcpiTable (
+  VOID
+  )
+{
+  return &mMcfg;
+}

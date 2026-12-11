@@ -1,0 +1,16 @@
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = AcpiTables
+  FILE_GUID                      = 7E374E25-8E01-4FEE-87F2-390C23C606CD
+  MODULE_TYPE                    = USER_DEFINED
+  VERSION_STRING                 = 1.0
+
+[Sources]
+  Acpi/Fadt.aslc
+  Acpi/Gtdt.aslc
+  Acpi/Madt.aslc
+  Acpi/Pptt.aslc
+  Acpi/Dsdt.asl
+
+[Packages]
+  MdePkg/MdePkg.dec

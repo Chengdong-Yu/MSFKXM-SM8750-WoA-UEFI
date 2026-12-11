@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+#include <IndustryStandard/Acpi63.h>
+
+#define HAOTIAN_ACPI_HEADER(Signature, TableType, Revision)             \
+  { Signature, sizeof (TableType), Revision, 0,                         \
+    { 'X', 'I', 'A', 'O', 'M', 'I' },                                  \
+    SIGNATURE_64 ('H', 'A', 'O', 'T', 'I', 'A', 'N', ' '), 1,          \
+    SIGNATURE_32 ('S', 'I', 'L', 'I'), 1 }
+
+STATIC EFI_ACPI_6_3_FIXED_ACPI_DESCRIPTION_TABLE mFadt = {
+  .Header = HAOTIAN_ACPI_HEADER (
+              EFI_ACPI_6_3_FIXED_ACPI_DESCRIPTION_TABLE_SIGNATURE,
+              EFI_ACPI_6_3_FIXED_ACPI_DESCRIPTION_TABLE,
+              EFI_ACPI_6_3_FIXED_ACPI_DESCRIPTION_TABLE_REVISION),
+  .PreferredPmProfile       = EFI_ACPI_6_3_PM_PROFILE_TABLET,
+  .Flags                    = (EFI_ACPI_6_3_PWR_BUTTON |
+                               EFI_ACPI_6_3_HW_REDUCED_ACPI |
+                               EFI_ACPI_6_3_LOW_POWER_S0_IDLE_CAPABLE),
+  .ArmBootArch              = EFI_ACPI_6_3_ARM_PSCI_COMPLIANT,
+  .MinorVersion             = EFI_ACPI_6_3_FIXED_ACPI_DESCRIPTION_TABLE_MINOR_REVISION,
+  .HypervisorVendorIdentity = SIGNATURE_64 ('Q', 'C', 'O', 'M', 0, 0, 0, 0)
+};
+
+VOID *
+EFIAPI
+ReferenceAcpiTable (
+  VOID
+  )
+{
+  return &mFadt;
+}

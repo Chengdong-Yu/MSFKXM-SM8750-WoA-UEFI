@@ -1,0 +1,28 @@
+## @file
+#  Haotian ResetSystemLib using PSCI SYSTEM_RESET2 warm reset to preserve ramoops DDR.
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = HaotianResetSystemLib
+  FILE_GUID                      = 8B4E12C9-3F44-4D7E-9A15-61E8C02B4F91
+  MODULE_TYPE                    = BASE
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = ResetSystemLib
+  CONSTRUCTOR                    = HaotianResetSystemLibConstructor
+
+[Sources]
+  HaotianResetSystemLib.c
+
+[Packages]
+  ArmPkg/ArmPkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  MdePkg/MdePkg.dec
+
+[LibraryClasses]
+  ArmMonitorLib
+  BaseLib
+  BaseMemoryLib
+  DebugLib

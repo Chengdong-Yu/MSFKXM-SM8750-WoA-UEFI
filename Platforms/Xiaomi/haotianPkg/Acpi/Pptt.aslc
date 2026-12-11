@@ -1,0 +1,216 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+// ACPI 6.4 PPTT Revision 3 for Qualcomm Snapdragon 8 Elite (SM8750-AB, Oryon v2):
+//   - Package (UID 0x200, \\_SB.SYSM): heterogeneous across Cluster0 and Cluster1
+//   - Cluster0 (UID 0x100, \\_SB.SYSM.CLS0): 6x Oryon-M (C000..C005, EffClass 0)
+//       * Private 128 KiB L1I (8-way, 256 sets, 64B line, read-allocate)
+//       * Private  64 KiB L1D (8-way, 128 sets, 64B line, read+write-allocate, write-back)
+//         -- verified on live SM8750-AB silicon (64 KiB=1.29ns, 96 KiB=5.58ns; CTR_EL0=0xb444c004)
+//       * Shared   12 MiB L2  (12-way, 16384 sets, 64B line, read+write-allocate, write-back)
+//   - Cluster1 (UID 0x101, \\_SB.SYSM.CLS1): 2x Oryon-L Prime (C006..C007, EffClass 1)
+//       * Private 192 KiB L1I (6-way, 512 sets, 64B line, read-allocate)
+//       * Private  96 KiB L1D (6-way, 256 sets, 64B line, read+write-allocate, write-back)
+//       * Shared   12 MiB L2  (12-way, 16384 sets, 64B line, read+write-allocate, write-back)
+//   - Note on ACPI 6.4 §5.2.30.2 NextLevelOfCache:
+//     NextLevelOfCache ONLY chains caches private to the SAME processor hierarchy node.
+//     Because ClusterL2[0..1] are shared at Cluster0/Cluster1 (and listed in Cluster*.Resources),
+//     CoreL1I/CoreL1D MUST set NextLevelOfCache = 0; otherwise Windows enumerates ClusterL2
+//     both as a private per-core L2 (8 * 12 MiB = 96 MiB) and again as a phantom L3.
+//   - No architectural CPU L3: SM8750 LLCC (0x24800000) is a hardware-managed memory-side SLC
+//     (not present in CLIDR_EL1), so keeping L2 (2 * 12 MiB = 24 MiB) as last CPU cache
+//     preserves Windows 11 24H2 L2-cluster affinity and ModuleUnparkPolicy scheduling.
+#include <IndustryStandard/Acpi64.h>
+
+#define HAOTIAN_PPTT_HEADER(TableType)                                      \
+  { EFI_ACPI_6_4_PROCESSOR_PROPERTIES_TOPOLOGY_TABLE_STRUCTURE_SIGNATURE,   \
+    sizeof (TableType),                                                     \
+    EFI_ACPI_6_4_PROCESSOR_PROPERTIES_TOPOLOGY_TABLE_REVISION,              \
+    0, { 'X', 'I', 'A', 'O', 'M', 'I' },                                    \
+    SIGNATURE_64 ('H', 'A', 'O', 'T', 'I', 'A', 'N', ' '), 3,               \
+    SIGNATURE_32 ('S', 'I', 'L', 'I'), 1 }
+
+#define HAOTIAN_CACHE_ENTRY(NextCacheOffset, SizeBytes, Sets, Ways, Alloc, CType, WPolicyValid, WPolicy, Id) \
+  { .Type = EFI_ACPI_6_4_PPTT_TYPE_CACHE,                                   \
+    .Length = sizeof (EFI_ACPI_6_4_PPTT_STRUCTURE_CACHE),                   \
+    .Flags = { .SizePropertyValid   = 1,                                    \
+               .NumberOfSetsValid   = 1,                                    \
+               .AssociativityValid  = 1,                                    \
+               .AllocationTypeValid = 1,                                    \
+               .CacheTypeValid      = 1,                                    \
+               .WritePolicyValid    = WPolicyValid,                         \
+               .LineSizeValid       = 1,                                    \
+               .CacheIdValid        = 1 },                                  \
+    .NextLevelOfCache = NextCacheOffset,                                    \
+    .Size = SizeBytes,                                                      \
+    .NumberOfSets = Sets,                                                   \
+    .Associativity = Ways,                                                  \
+    .Attributes = { .AllocationType = Alloc,                                \
+                    .CacheType = CType,                                     \
+                    .WritePolicy = WPolicy },                               \
+    .LineSize = 64,                                                         \
+    .CacheId = Id }
+
+#pragma pack(1)
+typedef struct {
+  EFI_ACPI_6_4_PPTT_STRUCTURE_PROCESSOR  Proc;
+  UINT32                                 Resources[1];
+} HAOTIAN_PPTT_CLUSTER_NODE;
+
+typedef struct {
+  EFI_ACPI_6_4_PPTT_STRUCTURE_PROCESSOR  Proc;
+  UINT32                                 Resources[2];
+} HAOTIAN_PPTT_CORE_NODE;
+
+typedef struct {
+  EFI_ACPI_6_4_PROCESSOR_PROPERTIES_TOPOLOGY_TABLE_HEADER  Header;
+  EFI_ACPI_6_4_PPTT_STRUCTURE_CACHE                        ClusterL2[2];
+  EFI_ACPI_6_4_PPTT_STRUCTURE_CACHE                        CoreL1I[8];
+  EFI_ACPI_6_4_PPTT_STRUCTURE_CACHE                        CoreL1D[8];
+  EFI_ACPI_6_4_PPTT_STRUCTURE_PROCESSOR                    Package;
+  HAOTIAN_PPTT_CLUSTER_NODE                                Cluster0;
+  HAOTIAN_PPTT_CLUSTER_NODE                                Cluster1;
+  HAOTIAN_PPTT_CORE_NODE                                   Core[8];
+} HAOTIAN_PPTT;
+#pragma pack()
+
+STATIC_ASSERT (sizeof (EFI_ACPI_6_4_PPTT_STRUCTURE_CACHE) == 28, "ACPI 6.4 PPTT cache node size");
+
+// Per ACPI 6.4 §5.2.30.2, NextLevelOfCache is 0 for per-core L1I/L1D because L2 is shared
+// at the parent Cluster0/Cluster1 hierarchy node (listed in Cluster*.Resources).
+// Set WritePolicyValid=1 (WriteBack=0) on all caches to satisfy ARM64 acpiview validation.
+#define HAOTIAN_PPTT_L1I_M(Uid)                                             \
+  HAOTIAN_CACHE_ENTRY (                                                     \
+    0, 0x00020000, 256, 8,                                                  \
+    EFI_ACPI_6_4_CACHE_ATTRIBUTES_ALLOCATION_READ,                          \
+    EFI_ACPI_6_4_CACHE_ATTRIBUTES_CACHE_TYPE_INSTRUCTION,                   \
+    1, EFI_ACPI_6_4_CACHE_ATTRIBUTES_WRITE_POLICY_WRITE_BACK,               \
+    (0x00000100U + (Uid)))
+
+#define HAOTIAN_PPTT_L1I_L(Uid)                                             \
+  HAOTIAN_CACHE_ENTRY (                                                     \
+    0, 0x00030000, 512, 6,                                                  \
+    EFI_ACPI_6_4_CACHE_ATTRIBUTES_ALLOCATION_READ,                          \
+    EFI_ACPI_6_4_CACHE_ATTRIBUTES_CACHE_TYPE_INSTRUCTION,                   \
+    1, EFI_ACPI_6_4_CACHE_ATTRIBUTES_WRITE_POLICY_WRITE_BACK,               \
+    (0x00000100U + (Uid)))
+
+#define HAOTIAN_PPTT_L1D_M(Uid)                                             \
+  HAOTIAN_CACHE_ENTRY (                                                     \
+    0, 0x00010000, 128, 8,                                                  \
+    EFI_ACPI_6_4_CACHE_ATTRIBUTES_ALLOCATION_READ_WRITE,                    \
+    EFI_ACPI_6_4_CACHE_ATTRIBUTES_CACHE_TYPE_DATA,                          \
+    1, EFI_ACPI_6_4_CACHE_ATTRIBUTES_WRITE_POLICY_WRITE_BACK,               \
+    (0x00000200U + (Uid)))
+
+#define HAOTIAN_PPTT_L1D_L(Uid)                                             \
+  HAOTIAN_CACHE_ENTRY (                                                     \
+    0, 0x00018000, 256, 6,                                                  \
+    EFI_ACPI_6_4_CACHE_ATTRIBUTES_ALLOCATION_READ_WRITE,                    \
+    EFI_ACPI_6_4_CACHE_ATTRIBUTES_CACHE_TYPE_DATA,                          \
+    1, EFI_ACPI_6_4_CACHE_ATTRIBUTES_WRITE_POLICY_WRITE_BACK,               \
+    (0x00000200U + (Uid)))
+
+#define HAOTIAN_PPTT_L2_CLUSTER(ClusterIdx)                                 \
+  HAOTIAN_CACHE_ENTRY (                                                     \
+    0, 0x00C00000, 16384, 12,                                               \
+    EFI_ACPI_6_4_CACHE_ATTRIBUTES_ALLOCATION_READ_WRITE,                    \
+    EFI_ACPI_6_4_CACHE_ATTRIBUTES_CACHE_TYPE_UNIFIED,                       \
+    1, EFI_ACPI_6_4_CACHE_ATTRIBUTES_WRITE_POLICY_WRITE_BACK,               \
+    (0x00000020U + (ClusterIdx)))
+
+#define HAOTIAN_PPTT_CORE(ClusterField, Uid)                                \
+  { .Proc = { .Type = EFI_ACPI_6_4_PPTT_TYPE_PROCESSOR,                     \
+              .Length = sizeof (HAOTIAN_PPTT_CORE_NODE),                    \
+              .Flags = { .AcpiProcessorIdValid = 1,                         \
+                         .NodeIsALeaf = 1,                                  \
+                         .IdenticalImplementation = 0 },                    \
+              .Parent = OFFSET_OF (HAOTIAN_PPTT, ClusterField),             \
+              .AcpiProcessorId = Uid,                                       \
+              .NumberOfPrivateResources = 2 },                              \
+    .Resources = { OFFSET_OF (HAOTIAN_PPTT, CoreL1I[Uid]),                  \
+                   OFFSET_OF (HAOTIAN_PPTT, CoreL1D[Uid]) } }
+
+STATIC HAOTIAN_PPTT mPptt = {
+  .Header = {
+    .Header = HAOTIAN_PPTT_HEADER (HAOTIAN_PPTT)
+  },
+  .ClusterL2 = {
+    // [0] Cluster 0 shared 12 MiB L2 unified cache (Oryon-M C000..C005)
+    HAOTIAN_PPTT_L2_CLUSTER (0),
+    // [1] Cluster 1 shared 12 MiB L2 unified cache (Oryon-L C006..C007)
+    HAOTIAN_PPTT_L2_CLUSTER (1)
+  },
+  // Distinct per-core private L1I structures (128 KiB Oryon-M, 192 KiB Oryon-L).
+  .CoreL1I = {
+    HAOTIAN_PPTT_L1I_M (0),
+    HAOTIAN_PPTT_L1I_M (1),
+    HAOTIAN_PPTT_L1I_M (2),
+    HAOTIAN_PPTT_L1I_M (3),
+    HAOTIAN_PPTT_L1I_M (4),
+    HAOTIAN_PPTT_L1I_M (5),
+    HAOTIAN_PPTT_L1I_L (6),
+    HAOTIAN_PPTT_L1I_L (7)
+  },
+  // Distinct per-core private L1D structures (64 KiB Oryon-M, 96 KiB Oryon-L).
+  .CoreL1D = {
+    HAOTIAN_PPTT_L1D_M (0),
+    HAOTIAN_PPTT_L1D_M (1),
+    HAOTIAN_PPTT_L1D_M (2),
+    HAOTIAN_PPTT_L1D_M (3),
+    HAOTIAN_PPTT_L1D_M (4),
+    HAOTIAN_PPTT_L1D_M (5),
+    HAOTIAN_PPTT_L1D_L (6),
+    HAOTIAN_PPTT_L1D_L (7)
+  },
+  // Package UID 0x200 binds to \\_SB.SYSM (ACPI0010); heterogeneous across Cluster0/Cluster1.
+  .Package = {
+    .Type = EFI_ACPI_6_4_PPTT_TYPE_PROCESSOR,
+    .Length = sizeof (EFI_ACPI_6_4_PPTT_STRUCTURE_PROCESSOR),
+    .Flags = { .PhysicalPackage = 1, .AcpiProcessorIdValid = 1 },
+    .Parent = 0,
+    .AcpiProcessorId = 0x200,
+    .NumberOfPrivateResources = 0
+  },
+  // Cluster0 UID 0x100 binds to \\_SB.SYSM.CLS0 (6x identical Oryon-M cores, shared 12 MiB L2).
+  .Cluster0 = {
+    .Proc = {
+      .Type = EFI_ACPI_6_4_PPTT_TYPE_PROCESSOR,
+      .Length = sizeof (HAOTIAN_PPTT_CLUSTER_NODE),
+      .Flags = { .AcpiProcessorIdValid = 1, .IdenticalImplementation = 1 },
+      .Parent = OFFSET_OF (HAOTIAN_PPTT, Package),
+      .AcpiProcessorId = 0x100,
+      .NumberOfPrivateResources = 1
+    },
+    .Resources = { OFFSET_OF (HAOTIAN_PPTT, ClusterL2[0]) }
+  },
+  // Cluster1 UID 0x101 binds to \\_SB.SYSM.CLS1 (2x identical Oryon-L Prime cores, shared 12 MiB L2).
+  .Cluster1 = {
+    .Proc = {
+      .Type = EFI_ACPI_6_4_PPTT_TYPE_PROCESSOR,
+      .Length = sizeof (HAOTIAN_PPTT_CLUSTER_NODE),
+      .Flags = { .AcpiProcessorIdValid = 1, .IdenticalImplementation = 1 },
+      .Parent = OFFSET_OF (HAOTIAN_PPTT, Package),
+      .AcpiProcessorId = 0x101,
+      .NumberOfPrivateResources = 1
+    },
+    .Resources = { OFFSET_OF (HAOTIAN_PPTT, ClusterL2[1]) }
+  },
+  .Core = {
+    HAOTIAN_PPTT_CORE (Cluster0, 0),
+    HAOTIAN_PPTT_CORE (Cluster0, 1),
+    HAOTIAN_PPTT_CORE (Cluster0, 2),
+    HAOTIAN_PPTT_CORE (Cluster0, 3),
+    HAOTIAN_PPTT_CORE (Cluster0, 4),
+    HAOTIAN_PPTT_CORE (Cluster0, 5),
+    HAOTIAN_PPTT_CORE (Cluster1, 6),
+    HAOTIAN_PPTT_CORE (Cluster1, 7)
+  }
+};
+
+VOID *
+EFIAPI
+ReferenceAcpiTable (
+  VOID
+  )
+{
+  return &mPptt;
+}
