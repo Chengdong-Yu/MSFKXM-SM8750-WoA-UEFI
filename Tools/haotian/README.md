@@ -32,34 +32,32 @@ works at runtime, or that Windows can boot. The generated Android v4 image
 contains an all-zero signature placeholder; the verifier does not assert a
  signature or AVB acceptance.
 
-## Replaying the haotian UFS wake-up patches
+## Pulling and patching haotian UFSDxe firmware
 
 Proprietary stock firmware (`Binaries/haotian/QcomPkg/Drivers/UFSDxe/`) is not
-stored in the repository. First extract `UFSDxe.efi` and `UFSDxe.depex` (module
-GUID `0D35CD8E-97EA-4F9A-96AF-0F0D89F76567`) from the phone's `uefi_a`
-firmware volume into `Binaries/haotian/QcomPkg/Drivers/UFSDxe/`, create
-`UFSDxe.inf` there pointing to `UFSDxe.depex` and `UFSDxe.patched.efi`:
+stored in the repository. Use `pull_firmware.py` before building so compilation
+has the required `UFSDxe.efi`, `UFSDxe.depex`, `UFSDxe.patched.efi`, and
+`UFSDxe.inf`:
 
-```ini
-[Defines]
-  INF_VERSION                    = 0x0001001B
-  BASE_NAME                      = UFSDxe
-  FILE_GUID                      = 0D35CD8E-97EA-4F9A-96AF-0F0D89F76567
-  MODULE_TYPE                    = DXE_DRIVER
-  VERSION_STRING                 = 1.0
-  ENTRY_POINT                    = EfiEntry
+```sh
+# Pull directly from a connected rooted Xiaomi 15 Pro (reads /dev/block/by-name/uefi_<slot>)
+python3 Tools/haotian/pull_firmware.py
 
-[Binaries.AARCH64]
-  DXE_DEPEX|UFSDxe.depex|*
-  PE32|UFSDxe.patched.efi|*
+# Or extract from a local stock uefi_a.img / uefi_b.img dump
+python3 Tools/haotian/pull_firmware.py --input /path/to/uefi_a.img
 
-[Depex]
-  TRUE
+# Check whether Binaries/haotian/QcomPkg/Drivers/UFSDxe/ is ready for build
+python3 Tools/haotian/pull_firmware.py --check
 ```
 
-`patch_ufs.py` keeps the extracted stock `UFSDxe.efi` unchanged and creates
-`UFSDxe.patched.efi`; the `UFSDxe.inf` selects the patched PE while retaining
-the stock DEPEX and module GUID. Run it from the repository root:
+`pull_firmware.py` parses the ELF/PI firmware volumes in `uefi_a`/`uefi_b` to
+extract FFS `0D35CD8E-97EA-4F9A-96AF-0F0D89F76567` (`UFSDxe.efi` + `UFSDxe.depex`),
+automatically invokes `patch_ufs.py` to create/verify `UFSDxe.patched.efi`, and
+writes `UFSDxe.inf`. `build_uefi.py -d haotian` (and `--firmware <uefi_a.img>`)
+and `Platforms/Xiaomi/haotianPkg/DeviceBuild.py` also invoke `pull_firmware.py`
+pre-build checks so builds fail fast instead of compiling without firmware.
+
+You can also run `patch_ufs.py` standalone once `UFSDxe.efi` is in place:
 
 ```sh
 python3 Tools/haotian/patch_ufs.py

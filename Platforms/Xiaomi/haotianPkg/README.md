@@ -25,13 +25,14 @@ remains a layout hypothesis pending a stock haotian memory-map capture.
 The package mostly consumes shared SM8750 assets from `Binaries/annibale`.
 The UFS DXE driver is an exception and is **not distributed in this repository**
 because it is Qualcomm proprietary firmware from the phone: before building,
-extract the stock `UFSDxe` PE32 image (`UFSDxe.efi`, SHA-256
-`0d94644da4e6ac5c5f0f18520a22a8b61c71ae5f69c36c0f2386dffc72101d95`) and DXE
-dependency section (`UFSDxe.depex`, retaining module GUID
-`0D35CD8E-97EA-4F9A-96AF-0F0D89F76567`) from the device's stock `uefi_a`
-firmware volume into `Binaries/haotian/QcomPkg/Drivers/UFSDxe/`, add `UFSDxe.inf`
-(see [Tools/haotian/README.md](../../../Tools/haotian/README.md)), and run
-`python3 Tools/haotian/patch_ufs.py` to generate `UFSDxe.patched.efi`.
+run `python3 Tools/haotian/pull_firmware.py` (with a rooted device on ADB, or
+`--input <path/to/uefi_a.img>`) to automatically extract stock `UFSDxe.efi`
+(SHA-256 `0d94644da4e6ac5c5f0f18520a22a8b61c71ae5f69c36c0f2386dffc72101d95`)
+and `UFSDxe.depex` (module GUID `0D35CD8E-97EA-4F9A-96AF-0F0D89F76567`) into
+`Binaries/haotian/QcomPkg/Drivers/UFSDxe/`, run `patch_ufs.py`, and generate
+`UFSDxe.inf` (see [Tools/haotian/README.md](../../../Tools/haotian/README.md)).
+`build_uefi.py -d haotian` also checks and prepares this automatically when a
+rooted device or `--firmware <uefi_a.img>` is supplied.
 The annibale UFS image has different bytes, so the haotian package references
 `Binaries/haotian/QcomPkg/Drivers/UFSDxe/UFSDxe.inf` in both its DXE component
 list and APRIORI order.

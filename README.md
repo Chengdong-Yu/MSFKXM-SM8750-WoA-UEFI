@@ -4,10 +4,17 @@
 
 - 平台包与设备树：`Platforms/Xiaomi/haotianPkg/`、`Resources/Configs/haotian.toml`、`Resources/DTBs/haotian.dtb` / `haotian.dts`
 - 辅助工具与文档：[Platforms/Xiaomi/haotianPkg/README.md](Platforms/Xiaomi/haotianPkg/README.md)、[Tools/haotian/README.md](Tools/haotian/README.md)
-- 说明：**本仓库不包含预先构建好的 UEFI 镜像（`Mu-haotian.img` / `Build/` / `BootShim.bin`），也不包含需从手机 `uefi_a` 提取的高通私有 `UFSDxe` 固件（`Binaries/haotian/`）**。构建前请先按 [Tools/haotian/README.md](Tools/haotian/README.md) 从设备提取 `UFSDxe.efi` 与 `UFSDxe.depex` 并运行 `python3 Tools/haotian/patch_ufs.py`，然后执行：
+- 说明：**本仓库不包含预先构建好的 UEFI 镜像（`Mu-haotian.img` / `Build/` / `BootShim.bin`），也不包含需从手机 `uefi_a` 提取的高通私有 `UFSDxe` 固件（`Binaries/haotian/`）**。构建前请先运行拉取脚本从设备或本地 `uefi_a.img` 提取并修补 `UFSDxe`（若未提取直接执行 `build_uefi.py -d haotian` 也会自动提示/尝试拉取，防止无法编译）：
   ```sh
   git submodule update --init --recursive
+  # 方式 1：连接已 Root 的小米 15 Pro（ADB）自动拉取、验证并修补 UFSDxe
+  python3 Tools/haotian/pull_firmware.py
+  # 方式 2：从本地提前备份的 uefi_a.img / uefi_b.img 提取
+  # python3 Tools/haotian/pull_firmware.py --input /path/to/uefi_a.img
+
   python3 build_uefi.py -d haotian
+  # 也可一步传入固件镜像自动提取并编译：
+  # python3 build_uefi.py -d haotian -f /path/to/uefi_a.img
   ```
 
 ---

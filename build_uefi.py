@@ -46,6 +46,7 @@ class BuildContext:
     enable_secureboot: bool
     cleanup:           bool
     update:            bool
+    firmware_image:    str | None
 
 def setup_logger ():
     global logger
@@ -80,6 +81,7 @@ def parse_arguments () -> BuildContext:
     parser.add_argument ("-s", "--enable-secureboot", action="store_true",                                       help="Enables Secure Boot.")
     parser.add_argument ("-c", "--clean",             action="store_true",                                       help="Removes Old Build Files and Starts a Clean Build.")
     parser.add_argument ("-u", "--update",            action="store_true",                                       help="Updates your Local Repo before Building.")
+    parser.add_argument ("-f", "--firmware",          type=str, default=None,                                    help="Optional path to a stock UEFI partition dump (e.g. uefi_a.img) for pulling device firmware.")
 
     # Parse Script Arguments
     args = parser.parse_args ()
@@ -91,7 +93,8 @@ def parse_arguments () -> BuildContext:
         build_mode        = args.release,
         enable_secureboot = args.enable_secureboot,
         cleanup           = args.clean,
-        update            = args.update
+        update            = args.update,
+        firmware_image    = args.firmware
     )
 
 def get_device_package_path (device: str) -> Path | None:
@@ -143,6 +146,34 @@ def cleanup_old_build (device: str, device_model: int, cleanup: bool):
     # Delete Old Build Files
     for old_build_file in old_build_files:
         old_build_file.unlink (missing_ok=True)
+
+def ensure_device_firmware (ctx: BuildContext) -> bool:
+    repo_root = Path (__file__).resolve ().parent
+    pull_script = repo_root / "Tools" / ctx.device / "pull_firmware.py"
+    if not pull_script.is_file ():
+        return True
+
+    base_cmd = [sys.executable, str (pull_script), "--repo", str (repo_root)]
+    if ctx.firmware_image:
+        logger.info (f"Extracting {ctx.device} firmware from \"{ctx.firmware_image}\"...")
+        return subprocess.run ([*base_cmd, "--input", ctx.firmware_image]).returncode == 0
+
+    if subprocess.run ([*base_cmd, "--check"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0:
+        return True
+
+    if subprocess.run ([*base_cmd, "--from-existing"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0:
+        logger.info (f"Prepared {ctx.device} firmware from existing stock binary.")
+        return True
+
+    logger.info (f"Device firmware for \"{ctx.device}\" is missing; trying ADB auto-pull via {pull_script}...")
+    if subprocess.run (base_cmd).returncode == 0:
+        return True
+
+    logger.error (
+        f"Failed to prepare device firmware for \"{ctx.device}\". Run `python3 {pull_script}` "
+        f"with a rooted device connected, or pass `--firmware <path/to/uefi_a.img>`."
+    )
+    return False
 
 def handle_git_patch (submodule_path: Path, patch_name: str, remove: bool) -> bool:
     # Set Patch Path
@@ -479,6 +510,10 @@ def main ():
     device_script_path = device_package_path / "DeviceBuild.py"
     if not device_script_path.is_file ():
         logger.error (f"The Device Build Script isn't Present in \"{device_package_path}\"!")
+        sys.exit (1)
+
+    # Ensure Device Firmware Assets Are Prepared Before Building
+    if not ensure_device_firmware (ctx):
         sys.exit (1)
 
     # Delete Old Build Files

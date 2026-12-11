@@ -6,6 +6,8 @@
 import datetime
 import logging
 import os
+import subprocess
+import sys
 import uuid
 
 from io import StringIO
@@ -164,6 +166,19 @@ class PlatformBuilder (UefiBuilder, BuildSettingsManager):
         return 0
 
     def PlatformPreBuild (self):
+        pull_script = Path (self.GetWorkspaceRoot ()) / "Tools" / "haotian" / "pull_firmware.py"
+        if pull_script.is_file ():
+            check_cmd = [sys.executable, str (pull_script), "--repo", self.GetWorkspaceRoot (), "--check"]
+            if subprocess.run (check_cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode != 0:
+                existing_cmd = [sys.executable, str (pull_script), "--repo", self.GetWorkspaceRoot (), "--from-existing"]
+                if subprocess.run (existing_cmd).returncode != 0:
+                    logging.error (
+                        "Missing device-specific haotian UFSDxe firmware in Binaries/haotian/. "
+                        "Run `python3 Tools/haotian/pull_firmware.py` (rooted ADB) or "
+                        "`python3 Tools/haotian/pull_firmware.py --input <path/to/uefi_a.img>` first."
+                    )
+                    return -1
+
         return 0
 
     def PlatformPostBuild (self):
